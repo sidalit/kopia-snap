@@ -1,0 +1,95 @@
+name: kopia
+base: core26
+version: '0.23.1'
+title: Kopia
+icon: snap/gui/kopia.png
+summary: Fast and secure backups with encryption, compression and deduplication
+description: |
+  Kopia takes encrypted, compressed and deduplicated snapshots of your
+  directories and stores them in a repository on a local disk, an SFTP or
+  WebDAV server, or cloud storage such as Amazon S3 and S3-compatible
+  services, Google Cloud Storage, Azure Blob Storage, Backblaze B2 and
+  Google Drive. Snapshots are incremental, can be verified, browsed
+  in the web interface and restored file by file.
+
+  **Examples**
+
+     kopia repository create filesystem --path /media/usb/kopia
+     kopia repository create s3 --bucket my-backups --access-key ... --secret-access-key ...
+     kopia snapshot create ~/Documents
+     kopia snapshot list
+     kopia restore <snapshot-id> ~/restored
+     kopia server start --insecure --without-password
+
+  The last command serves the Kopia web interface on http://127.0.0.1:51515.
+
+  **File access**
+
+  Kopia can back up and restore files in your home directory. To use USB
+  drives and other removable media (/media, /mnt), run:
+
+     sudo snap connect kopia:removable-media
+
+  For SFTP repositories that use your existing SSH keys, run:
+
+     sudo snap connect kopia:ssh-keys
+
+  To store the repository password in the desktop keyring (--use-keyring),
+  run:
+
+     sudo snap connect kopia:password-manager-service
+license: Apache-2.0
+grade: stable
+confinement: strict
+website: https://kopia.io
+source-code:
+  - https://github.com/kopia/kopia
+  - https://github.com/sidalit/kopia-snap
+issues:
+  - https://github.com/kopia/kopia/issues
+  - https://github.com/sidalit/kopia-snap/issues
+contact: https://github.com/sidalit/kopia-snap/issues
+
+platforms:
+  amd64:
+  arm64:
+  armhf:
+
+apps:
+  kopia:
+    command: bin/kopia
+    completer: share/bash-completion/completions/kopia
+    environment:
+      # Keep repository config and the content cache outside revisioned data,
+      # so caches are not copied on refresh and cache paths stay valid.
+      XDG_CONFIG_HOME: $SNAP_USER_COMMON/.config
+      XDG_CACHE_HOME: $SNAP_USER_COMMON/.cache
+      # Updates come from the Snap Store.
+      KOPIA_CHECK_FOR_UPDATES: 'false'
+    plugs:
+      - home
+      - removable-media
+      - network
+      - network-bind
+      - ssh-keys
+      - password-manager-service
+
+parts:
+  kopia:
+    plugin: go
+    source: https://github.com/kopia/kopia.git
+    source-tag: v$SNAPCRAFT_PROJECT_VERSION
+    build-snaps:
+      - go/1.25/stable
+    build-environment:
+      - CGO_ENABLED: '0'
+      - GOTOOLCHAIN: local
+    override-build: |
+      go build -trimpath -o "$CRAFT_PART_INSTALL/bin/kopia" -ldflags "-s -w \
+        -X github.com/kopia/kopia/repo.BuildVersion=$SNAPCRAFT_PROJECT_VERSION \
+        -X github.com/kopia/kopia/repo.BuildInfo=$(git rev-parse HEAD) \
+        -X github.com/kopia/kopia/repo.BuildGitHubRepo=kopia/kopia" .
+      mkdir -p "$CRAFT_PART_INSTALL/share/bash-completion/completions"
+      "$CRAFT_PART_INSTALL/bin/kopia" --completion-script-bash \
+        > "$CRAFT_PART_INSTALL/share/bash-completion/completions/kopia"
+      install -Dm644 LICENSE "$CRAFT_PART_INSTALL/share/doc/kopia/LICENSE"
