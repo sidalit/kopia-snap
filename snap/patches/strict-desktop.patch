@@ -1,0 +1,60 @@
+--- a/app/public/electron.js
++++ b/app/public/electron.js
+@@ -195,6 +195,7 @@
+   app.quit();
+ } else {
+   app.on("second-instance", (_event, _commandLine, _workingDirectory) => {
++    showAllRepoWindows();
+     // Someone tried to run a second instance, we should focus our window.
+     for (let repositoryID in repositoryWindows) {
+       let rw = repositoryWindows[repositoryID];
+@@ -389,6 +390,10 @@
+ });
+ 
+ function checkForUpdates() {
++  if (process.env.SNAP) {
++    return;
++  }
++
+   updateDownloadStatusInfo = "Checking for update...";
+   updateAvailableInfo = null;
+   updateTrayContextMenu();
+@@ -532,8 +537,8 @@
+ 
+   allConfigs().forEach((repoID) => serverForRepo(repoID).actuateServer());
+ 
+-  if (isFirstRun()) {
+-    // open all repo windows on first run.
++  if (isFirstRun() || !process.argv.includes("--hidden")) {
++    // Open windows on a regular launch, but keep login autostart in the tray.
+     showAllRepoWindows();
+ 
+     // on Windows, also show the notification.
+@@ -668,7 +673,7 @@
+     }
+   } else {
+     autoUpdateMenuItems.push({
+-      label: "KopiaUI is up-to-date: " + app.getVersion(),
++      label: "KopiaUI: " + app.getVersion(),
+       enabled: false,
+     });
+   }
+@@ -684,7 +689,7 @@
+         click: addAnotherRepository,
+       },
+       { type: "separator" },
+-      { label: "Check For Updates Now", click: checkForUpdatesNow },
++      { label: "Updates are managed by the Snap Store", enabled: false },
+     ])
+     .concat(autoUpdateMenuItems)
+     .concat([
+--- a/app/public/auto-launch.js
++++ b/app/public/auto-launch.js
+@@ -5,6 +5,7 @@
+ 
+ const autoLauncher = new AutoLaunch({
+   name: "Kopia",
++  isHidden: true,
+   mac: {
+     useLaunchAgent: true,
+   },

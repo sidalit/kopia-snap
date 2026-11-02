@@ -10,16 +10,18 @@ description: |
   WebDAV server, or cloud storage such as Amazon S3 and S3-compatible
   services, Google Cloud Storage, Azure Blob Storage, Backblaze B2 and
   Google Drive. Snapshots are incremental, can be verified, browsed
-  in the web interface and restored file by file.
+  in the desktop or web interface and restored file by file.
+
+  Open Kopia from your application menu or run kopia for the desktop.
 
   **Examples**
 
-     kopia repository create filesystem --path /media/usb/kopia
-     kopia repository create s3 --bucket my-backups --access-key ... --secret-access-key ...
-     kopia snapshot create ~/Documents
-     kopia snapshot list
-     kopia restore <snapshot-id> ~/restored
-     kopia server start --insecure --without-password
+     kopia.cli repository create filesystem --path /media/usb/kopia
+     kopia.cli repository create s3 --bucket my-backups --access-key ... --secret-access-key ...
+     kopia.cli snapshot create ~/Documents
+     kopia.cli snapshot list
+     kopia.cli restore <snapshot-id> ~/restored
+     kopia.cli server start --insecure --without-password
 
   The last command serves the Kopia web interface on http://127.0.0.1:51515.
 
@@ -53,15 +55,13 @@ contact: https://github.com/sidalit/kopia-snap/issues
 platforms:
   amd64:
   arm64:
-  armhf:
 
 apps:
-  kopia:
+  cli:
     command: bin/kopia
     completer: share/bash-completion/completions/kopia
     environment:
-      # Keep repository config and the content cache outside revisioned data,
-      # so caches are not copied on refresh and cache paths stay valid.
+      # Preserve configuration and cache paths across revisions.
       XDG_CONFIG_HOME: $SNAP_USER_COMMON/.config
       XDG_CACHE_HOME: $SNAP_USER_COMMON/.cache
       # Updates come from the Snap Store.
@@ -74,6 +74,22 @@ apps:
       - ssh-keys
       - password-manager-service
 
+  kopia:
+    command: bin/kopia-ui
+    autostart: kopia-ui.desktop
+    extensions: [gnome]
+    environment:
+      KOPIA_CHECK_FOR_UPDATES: 'false'
+    plugs:
+      - browser-support
+      - home
+      - removable-media
+      - network
+      - network-bind
+      - ssh-keys
+      - password-manager-service
+      - unity7
+
 parts:
   kopia:
     plugin: go
@@ -81,9 +97,18 @@ parts:
     source-tag: v$SNAPCRAFT_PROJECT_VERSION
     build-snaps:
       - go/1.25/stable
+      - node/24/stable
+    build-packages:
+      - patch
+    stage-packages:
+      - libgbm1
     build-environment:
       - CGO_ENABLED: '0'
       - GOTOOLCHAIN: local
+      - ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+    override-pull: |
+      craftctl default
+      patch -p1 < "$CRAFT_PROJECT_DIR/snap/patches/strict-desktop.patch"
     override-build: |
       go build -trimpath -o "$CRAFT_PART_INSTALL/bin/kopia" -ldflags "-s -w \
         -X github.com/kopia/kopia/repo.BuildVersion=$SNAPCRAFT_PROJECT_VERSION \
@@ -91,5 +116,33 @@ parts:
         -X github.com/kopia/kopia/repo.BuildGitHubRepo=kopia/kopia" .
       mkdir -p "$CRAFT_PART_INSTALL/share/bash-completion/completions"
       "$CRAFT_PART_INSTALL/bin/kopia" --completion-script-bash \
+        | sed -e 's@${COMP_WORDS\[0\]}@"$SNAP/bin/kopia"@' \
+              -e 's/ -o default kopia$/ -o default kopia.cli/' \
         > "$CRAFT_PART_INSTALL/share/bash-completion/completions/kopia"
       install -Dm644 LICENSE "$CRAFT_PART_INSTALL/share/doc/kopia/LICENSE"
+
+      case "$CRAFT_ARCH_BUILD_FOR" in
+        amd64) arch=x64; output=linux-unpacked ;;
+        arm64) arch=arm64; output=linux-arm64-unpacked ;;
+      esac
+      desktop_version="$SNAPCRAFT_PROJECT_VERSION"
+      case "$desktop_version" in
+        git-*) desktop_version="0.0.0-$desktop_version" ;;
+      esac
+      install -Dm755 "$CRAFT_PART_INSTALL/bin/kopia" "dist/kopia_linux_$arch/kopia"
+      cd app
+      npm ci --no-audit --no-fund
+      npm run build-electron -- --linux dir --"$arch" --publish never \
+        -c.linux.executableName=kopia-ui \
+        -c.extraMetadata.version="$desktop_version" \
+        -c.extraMetadata.desktopName=kopia_kopia.desktop
+
+      desktop="$CRAFT_PART_INSTALL/opt/kopia-ui"
+      mkdir -p "$desktop"
+      cp -a "../dist/kopia-ui/$output/." "$desktop/"
+      rm "$desktop/chrome-sandbox" "$desktop/resources/server/kopia"
+      ln -s ../../../../bin/kopia "$desktop/resources/server/kopia"
+
+  launcher:
+    plugin: dump
+    source: snap/local

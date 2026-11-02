@@ -1,0 +1,10 @@
+#!/bin/bash
+set -euo pipefail
+
+export XDG_CONFIG_HOME="$SNAP_USER_COMMON/.config"
+export XDG_CACHE_HOME="$SNAP_USER_COMMON/.cache"
+export KOPIA_CUSTOM_APPDATA="$XDG_CONFIG_HOME"
+mkdir -p "$XDG_CONFIG_HOME" "$XDG_CACHE_HOME"
+
+# Keep HOME unchanged so snapd can find Kopia's optional login autostart file.
+exec "$SNAP/opt/kopia-ui/kopia-ui" --no-sandbox "$@"
