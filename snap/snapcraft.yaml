@@ -96,7 +96,7 @@ parts:
     source: https://github.com/kopia/kopia.git
     source-tag: v$SNAPCRAFT_PROJECT_VERSION
     build-snaps:
-      - go/1.25/stable
+      - go/1.27/stable
       - node/24/stable
     build-packages:
       - patch
