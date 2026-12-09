@@ -86,6 +86,7 @@ apps:
       - removable-media
       - network
       - network-bind
+      - network-status
       - ssh-keys
       - password-manager-service
       - unity7
